@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: hookstream-engine
+  datasource:
+    url: jdbc:postgresql://localhost:5433/hookstream
+    username: hookstream
+    password: hookstream
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  kafka:
+    bootstrap-servers: localhost:9093
+
+server:
+  port: 8081
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
