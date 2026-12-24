@@ -13,6 +13,24 @@ spring:
     enabled: true
   kafka:
     bootstrap-servers: localhost:9093
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+    consumer:
+      group-id: hookstream-delivery-workers
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+hookstream:
+  topics:
+    deliveries: hookstream.deliveries
+    dead-letter: hookstream.deliveries.dlt
+    partitions: 3
+  http:
+    connect-timeout: PT3S
+    request-timeout: PT10S
 
 server:
   port: 8081
