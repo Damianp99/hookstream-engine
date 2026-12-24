@@ -9,6 +9,7 @@ import com.damianp.hookstream.repository.DeliveryAttemptRepository;
 import com.damianp.hookstream.repository.DeliveryRepository;
 import com.damianp.hookstream.repository.EventRepository;
 import com.damianp.hookstream.repository.WebhookEndpointRepository;
+import com.damianp.hookstream.retry.RetryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -33,19 +34,21 @@ public class DeliveryDispatcher {
     private final EventRepository eventRepository;
     private final WebhookEndpointRepository endpointRepository;
     private final WebhookHttpClient httpClient;
+    private final RetryService retryService;
     private final ApplicationEventPublisher publisher;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public DeliveryDispatcher(DeliveryRepository deliveryRepository, DeliveryAttemptRepository attemptRepository,
                               EventRepository eventRepository, WebhookEndpointRepository endpointRepository,
-                              WebhookHttpClient httpClient, ApplicationEventPublisher publisher,
+                              WebhookHttpClient httpClient, RetryService retryService, ApplicationEventPublisher publisher,
                               TransactionTemplate tx, Clock clock) {
         this.deliveryRepository = deliveryRepository;
         this.attemptRepository = attemptRepository;
         this.eventRepository = eventRepository;
         this.endpointRepository = endpointRepository;
         this.httpClient = httpClient;
+        this.retryService = retryService;
         this.publisher = publisher;
         this.tx = tx;
         this.clock = clock;
@@ -71,7 +74,7 @@ public class DeliveryDispatcher {
             if (response.successful()) {
                 current.markDelivered(response.statusCode(), now);
             } else {
-                current.markFailed(response.statusCode(), response.error(), now);
+                retryService.onFailure(current, response.statusCode(), response.error(), now);
             }
             deliveryRepository.save(current);
             publisher.publishEvent(new DeliveryAttemptRecorded(current.getId(), current.getEndpointId(),

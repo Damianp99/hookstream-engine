@@ -31,6 +31,14 @@ hookstream:
   http:
     connect-timeout: PT3S
     request-timeout: PT10S
+  retry:
+    max-attempts: 6
+    initial-delay: PT10S
+    multiplier: 2.0
+    max-delay: PT1H
+    jitter: 0.2
+    batch-size: 100
+    poll-interval: PT2S
 
 server:
   port: 8081

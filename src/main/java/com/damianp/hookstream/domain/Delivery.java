@@ -95,6 +95,12 @@ public class Delivery {
         this.nextAttemptAt = null;
     }
 
+    public void markQueued(Instant now) {
+        this.status = DeliveryStatus.PENDING;
+        this.nextAttemptAt = null;
+        this.updatedAt = now;
+    }
+
     public void resetForReplay(Instant now) {
         this.status = DeliveryStatus.PENDING;
         this.attemptCount = 0;
