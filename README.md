@@ -1,5 +1,7 @@
 # hookstream-engine
 
+[![CI](https://github.com/Damianp99/hookstream-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Damianp99/hookstream-engine/actions/workflows/ci.yml)
+
 A webhook and event delivery engine built with Java 21 and Spring Boot 3.5. Producers publish
 domain events over REST, the engine fans them out to every subscribed endpoint, signs each request
 with HMAC-SHA256, retries failures with exponential backoff, parks exhausted deliveries in a
@@ -7,6 +9,28 @@ dead-letter queue, and lets operators replay them.
 
 The design follows the model used by public webhook platforms such as Stripe and GitHub: at-least-once
 delivery, a signature the receiver can verify, and a full audit trail of every attempt.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Producer[Event Producer] -->|POST /api/v1/events| API[REST API]
+    Operator[Operator] -->|Endpoints / Replay API| API
+
+    API -->|Persist event & deliveries| PG[(PostgreSQL)]
+    API -.->|After DB commit| KafkaMain[[Kafka: hookstream.deliveries]]
+
+    KafkaMain --> Worker[DeliveryWorker & DeliveryDispatcher]
+    Worker -->|HTTP POST + HMAC-SHA256| Target[Webhook Receiver]
+    Worker -->|Record attempt & status| PG
+
+    Worker -->|Retryable failure: schedule backoff| PG
+    Scheduler[RetryScheduler] -->|Poll due retries| PG
+    Scheduler -->|Re-enqueue| KafkaMain
+
+    Worker -->|Exhausted or non-retryable 4xx| KafkaDLT[[Kafka: hookstream.deliveries.dlt]]
+    Operator -.->|POST .../replay| PG
+```
 
 ## Features
 
@@ -20,21 +44,37 @@ delivery, a signature the receiver can verify, and a full audit trail of every a
 - Manual replay of a single delivery or of the whole DLQ
 - Attempt audit log with status code, latency and error per attempt
 - RFC 9457 problem details for every API error
+- OpenAPI 3 specification and interactive Swagger UI
 - Micrometer metrics and a delivery backlog health indicator
 
 ## Tech stack
 
-Java 21, Spring Boot 3.5 (Web, Data JPA, Validation, Actuator), Spring Kafka, PostgreSQL 16, Flyway,
-Micrometer with Prometheus, JUnit 5, Mockito, AssertJ, Testcontainers, Awaitility, JaCoCo, GitHub Actions.
+Java 21, Spring Boot 3.5 (Web, Data JPA, Validation, Actuator), Spring Kafka, springdoc-openapi,
+PostgreSQL 16, Flyway, Micrometer with Prometheus, JUnit 5, Mockito, AssertJ, Testcontainers,
+Awaitility, JaCoCo, Docker, GitHub Actions.
 
 ## Running locally
 
+### Full stack with Docker (one command)
+
+Requirements: Docker with Compose v2.
+
+    docker compose up --build
+
+This starts PostgreSQL, Kafka, and the HookStream Engine service on http://localhost:8081.
+
+### Local Maven run (infrastructure in Docker)
+
 Requirements: JDK 21, Maven 3.9, Docker.
 
-    docker compose up -d
+    docker compose up -d postgres kafka
     mvn spring-boot:run
 
-The service listens on http://localhost:8081.
+The service listens on http://localhost:8081:
+
+- Swagger UI: http://localhost:8081/swagger-ui.html
+- OpenAPI JSON: http://localhost:8081/v3/api-docs
+- Actuator health: http://localhost:8081/actuator/health
 
 Run the tests:
 
@@ -72,6 +112,8 @@ Rotate a secret:
     curl -s -X POST localhost:8081/api/v1/endpoints/{endpointId}/rotate-secret
 
 ## API
+
+Interactive documentation is available at `/swagger-ui.html` and the raw OpenAPI 3 JSON at `/v3/api-docs`.
 
 | Method | Path | Description |
 |---|---|---|
