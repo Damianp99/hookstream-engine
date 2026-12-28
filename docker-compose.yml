@@ -10,6 +10,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U hookstream"]
       interval: 5s
+      timeout: 5s
       retries: 10
 
   kafka:
@@ -27,3 +28,23 @@ services:
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/hookstream
+      SPRING_DATASOURCE_USERNAME: hookstream
+      SPRING_DATASOURCE_PASSWORD: hookstream
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
