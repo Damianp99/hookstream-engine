@@ -60,8 +60,10 @@ public class DeliveryService {
     }
 
     /**
-     * Replays a delivery that reached a terminal state. In-flight deliveries (pending or waiting
-     * for a retry) are rejected so the same attempt is never sent twice in parallel.
+     * Replays a delivery that reached a terminal state (DELIVERED, FAILED or DEAD_LETTERED).
+     * In-flight deliveries (PENDING or RETRY_SCHEDULED) are rejected with 409 so the same attempt
+     * is never sent twice in parallel. A PENDING delivery stuck for longer than the recovery
+     * threshold is re-enqueued automatically by RetryScheduler.
      */
     @Transactional
     public Delivery replay(UUID id) {

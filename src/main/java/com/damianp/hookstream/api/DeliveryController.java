@@ -5,6 +5,8 @@ import com.damianp.hookstream.api.dto.DeliveryResponse;
 import com.damianp.hookstream.api.dto.PageResponse;
 import com.damianp.hookstream.domain.DeliveryStatus;
 import com.damianp.hookstream.service.DeliveryService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.data.domain.PageRequest;
@@ -53,6 +55,15 @@ public class DeliveryController {
         return deliveryService.attempts(id).stream().map(DeliveryAttemptResponse::from).toList();
     }
 
+    @Operation(
+            summary = "Replay a delivery",
+            description = "Manual replay is allowed only for deliveries in a terminal state: DELIVERED, FAILED or "
+                    + "DEAD_LETTERED. Deliveries still in flight (PENDING or RETRY_SCHEDULED) are rejected with 409. "
+                    + "A PENDING delivery that stays untouched longer than hookstream.recovery.pending-stale-after "
+                    + "is re-enqueued automatically by the scheduler, so it does not need a manual replay.")
+    @ApiResponse(responseCode = "202", description = "Delivery reset to PENDING and queued again")
+    @ApiResponse(responseCode = "409", description = "Delivery is PENDING or RETRY_SCHEDULED")
+    @ApiResponse(responseCode = "404", description = "Delivery not found")
     @PostMapping("/{id}/replay")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public DeliveryResponse replay(@PathVariable UUID id) {

@@ -29,4 +29,16 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
             order by d.nextAttemptAt asc
             """)
     List<Delivery> findDueRetries(@Param("now") Instant now, Pageable pageable);
+
+    /**
+     * PENDING rows that were not touched since the cutoff. They were either never published to
+     * Kafka, lost by the broker, or left behind by a worker that stopped before writing an outcome.
+     */
+    @Query("""
+            select d from Delivery d
+            where d.status = com.damianp.hookstream.domain.DeliveryStatus.PENDING
+              and d.updatedAt <= :cutoff
+            order by d.updatedAt asc
+            """)
+    List<Delivery> findStalePending(@Param("cutoff") Instant cutoff, Pageable pageable);
 }
