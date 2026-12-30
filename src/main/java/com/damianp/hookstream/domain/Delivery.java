@@ -101,6 +101,11 @@ public class Delivery {
         this.updatedAt = now;
     }
 
+    /** Marks a stale PENDING delivery as re-enqueued so it is not picked up again before the next threshold. */
+    public void markRequeued(Instant now) {
+        this.updatedAt = now;
+    }
+
     public void resetForReplay(Instant now) {
         this.status = DeliveryStatus.PENDING;
         this.attemptCount = 0;

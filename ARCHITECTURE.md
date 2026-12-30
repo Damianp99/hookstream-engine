@@ -28,6 +28,9 @@
     PENDING -> DEAD_LETTERED (attempts exhausted or permanent 4xx)
     DELIVERED | FAILED | DEAD_LETTERED -> PENDING (manual replay, attempt counter reset)
 
+Manual replay is only allowed from a terminal state (DELIVERED, FAILED, DEAD_LETTERED). PENDING and
+RETRY_SCHEDULED deliveries are rejected with 409; stale PENDING rows are recovered by the scheduler.
+
 The dispatcher only acts on rows in PENDING. A stale or duplicated Kafka message for a delivery that
 already moved on is ignored, which keeps the consumer idempotent.
 
@@ -35,8 +38,9 @@ already moved on is ignored, which keeps the consumer idempotent.
 
 **Database is the source of truth, Kafka is the work queue.** Every delivery exists as a row before
 any message is sent. If the broker is down when a transaction commits, the row stays PENDING and can
-be replayed. This avoids the dual-write problem without a full outbox table, which is acceptable here
-because losing a job is recoverable through the API. payflow-ledger shows the full outbox variant.
+be re-enqueued by the scheduler once it has been stale for hookstream.recovery.pending-stale-after.
+This avoids the dual-write problem without a full outbox table, which is acceptable here
+because losing a job is recovered automatically. payflow-ledger shows the full outbox variant.
 
 **Retries scheduled in PostgreSQL, not in delayed topics.** Backoff delays range from seconds to an
 hour. Delayed Kafka topics need one topic per delay tier and block partitions while waiting. A
@@ -73,3 +77,11 @@ can deduplicate.
 - Secret rotation grace period with two valid signatures during the overlap
 - Retention job for old attempts
 - Outbox table for strict no-loss enqueue
+
+## Endpoint URL policy
+
+WebhookTargetPolicy validates endpoint URLs on registration, on update and before each delivery
+attempt. It requires a well formed absolute URL, https unless hookstream.http.allow-http is enabled,
+and rejects hosts that resolve to loopback, private, link-local, unique local, multicast or metadata
+addresses. The HTTP client never follows redirects (Redirect.NEVER), so a public receiver cannot
+redirect a delivery to an internal address.

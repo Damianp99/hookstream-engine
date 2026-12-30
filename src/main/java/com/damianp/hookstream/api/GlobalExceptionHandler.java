@@ -1,5 +1,6 @@
 package com.damianp.hookstream.api;
 
+import com.damianp.hookstream.exception.InvalidEndpointUrlException;
 import com.damianp.hookstream.exception.InvalidStateException;
 import com.damianp.hookstream.exception.NotFoundException;
 import org.springframework.http.HttpHeaders;
@@ -25,6 +26,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(NotFoundException.class)
     public ProblemDetail handleNotFound(NotFoundException ex) {
         return problem(HttpStatus.NOT_FOUND, "not-found", "Resource not found", ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidEndpointUrlException.class)
+    public ProblemDetail handleInvalidEndpointUrl(InvalidEndpointUrlException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "invalid-endpoint-url", "Invalid endpoint URL", ex.getMessage());
     }
 
     @ExceptionHandler(InvalidStateException.class)

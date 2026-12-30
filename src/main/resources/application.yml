@@ -31,6 +31,9 @@ hookstream:
   http:
     connect-timeout: PT3S
     request-timeout: PT10S
+    # Production defaults. Set both to true only for local development against http://localhost receivers.
+    allow-http: ${HOOKSTREAM_ALLOW_HTTP:false}
+    allow-private-targets: ${HOOKSTREAM_ALLOW_PRIVATE_TARGETS:false}
   retry:
     max-attempts: 6
     initial-delay: PT10S
@@ -39,6 +42,9 @@ hookstream:
     jitter: 0.2
     batch-size: 100
     poll-interval: PT2S
+  recovery:
+    # PENDING deliveries untouched for this long are published to Kafka again.
+    pending-stale-after: ${HOOKSTREAM_PENDING_STALE_AFTER:PT5M}
 
 server:
   port: 8081

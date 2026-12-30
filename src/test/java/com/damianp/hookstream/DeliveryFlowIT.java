@@ -46,7 +46,10 @@ import static org.awaitility.Awaitility.await;
         "hookstream.retry.max-attempts=3",
         "hookstream.retry.initial-delay=PT0.2S",
         "hookstream.retry.max-delay=PT1S",
-        "hookstream.retry.poll-interval=PT0.2S"
+        "hookstream.retry.poll-interval=PT0.2S",
+        "hookstream.http.allow-http=true",
+        "hookstream.http.allow-private-targets=true",
+        "hookstream.recovery.pending-stale-after=PT10M"
 })
 class DeliveryFlowIT {
 

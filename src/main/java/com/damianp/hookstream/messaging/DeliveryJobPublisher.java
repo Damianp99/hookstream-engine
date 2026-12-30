@@ -14,7 +14,8 @@ import java.util.UUID;
 /**
  * Sends delivery job ids to Kafka only after the database transaction that created them
  * has committed. Jobs that never reach Kafka are not lost: the row stays PENDING and can be
- * picked up again through the replay API.
+ * picked up again through the replay API. Since the stale PENDING recovery, RetryScheduler
+     * re-enqueues such rows automatically; the replay API only accepts terminal deliveries.
  */
 @Component
 public class DeliveryJobPublisher {

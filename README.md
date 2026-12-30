@@ -102,7 +102,7 @@ Inspect deliveries and their attempts:
     curl -s 'localhost:8081/api/v1/deliveries?status=DEAD_LETTERED'
     curl -s localhost:8081/api/v1/deliveries/{deliveryId}/attempts
 
-Replay one delivery, or everything in the DLQ:
+Replay one delivery, or everything in the DLQ. Manual replay only works on deliveries in a terminal state (DELIVERED, FAILED, DEAD_LETTERED); a PENDING or RETRY_SCHEDULED delivery returns 409:
 
     curl -s -X POST localhost:8081/api/v1/deliveries/{deliveryId}/replay
     curl -s -X POST 'localhost:8081/api/v1/deliveries/dead-letters/replay?limit=50'
@@ -110,6 +110,21 @@ Replay one delivery, or everything in the DLQ:
 Rotate a secret:
 
     curl -s -X POST localhost:8081/api/v1/endpoints/{endpointId}/rotate-secret
+
+## Endpoint URL rules
+
+Endpoint URLs are checked when an endpoint is registered and again when it is updated:
+
+- the URL must be an absolute, well formed http or https URL with a host and no user info;
+- only https is accepted by default. Set HOOKSTREAM_ALLOW_HTTP=true to allow http in local development;
+- the host is resolved and every address is checked. Loopback, private (RFC 1918), carrier-grade NAT (100.64.0.0/10), link-local, unique local IPv6, multicast, unspecified and reserved ranges are rejected, including IPv4-mapped IPv6 forms and the cloud metadata address 169.254.169.254. localhost, *.localhost, *.local and *.internal names are rejected too;
+- a rejected URL returns 400 with problem type invalid-endpoint-url.
+
+The same check runs again before every delivery attempt, so a DNS record that later points to a private address is blocked and the delivery is dead-lettered. Redirects are never followed. To deliver to a receiver on localhost during development, set HOOKSTREAM_ALLOW_PRIVATE_TARGETS=true together with HOOKSTREAM_ALLOW_HTTP=true.
+
+## Stuck PENDING deliveries
+
+A delivery stays PENDING when its job never reached Kafka or the worker stopped before writing the outcome. The scheduler re-enqueues PENDING deliveries that have not been updated for hookstream.recovery.pending-stale-after (default 5 minutes). Delivery is at-least-once, so receivers should deduplicate on the X-HookStream-Delivery header.
 
 ## API
 
@@ -126,7 +141,7 @@ Interactive documentation is available at `/swagger-ui.html` and the raw OpenAPI
 | GET | /api/v1/deliveries | Search deliveries by status or endpoint |
 | GET | /api/v1/deliveries/{id} | Delivery details |
 | GET | /api/v1/deliveries/{id}/attempts | Attempt audit log |
-| POST | /api/v1/deliveries/{id}/replay | Replay a terminal delivery |
+| POST | /api/v1/deliveries/{id}/replay | Replay a delivery in a terminal state (DELIVERED, FAILED, DEAD_LETTERED). Returns 409 for PENDING or RETRY_SCHEDULED |
 | POST | /api/v1/deliveries/dead-letters/replay | Replay parked deliveries |
 
 ## Verifying a signature on the receiver side
