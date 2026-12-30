@@ -3,6 +3,8 @@ package com.damianp.hookstream.delivery;
 import com.damianp.hookstream.config.HookstreamProperties;
 import com.damianp.hookstream.domain.Event;
 import com.damianp.hookstream.domain.WebhookEndpoint;
+import com.damianp.hookstream.exception.InvalidEndpointUrlException;
+import com.damianp.hookstream.security.WebhookTargetPolicy;
 import com.damianp.hookstream.signing.WebhookSigner;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,11 +26,14 @@ public class WebhookHttpClient {
     private final HookstreamProperties properties;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final WebhookTargetPolicy targetPolicy;
 
-    public WebhookHttpClient(HookstreamProperties properties, ObjectMapper objectMapper, Clock clock) {
+    public WebhookHttpClient(HookstreamProperties properties, ObjectMapper objectMapper, Clock clock,
+                             WebhookTargetPolicy targetPolicy) {
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.clock = clock;
+        this.targetPolicy = targetPolicy;
         this.client = HttpClient.newBuilder()
                 .connectTimeout(properties.http().connectTimeout())
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -37,10 +42,21 @@ public class WebhookHttpClient {
 
     public WebhookResponse send(WebhookEndpoint endpoint, Event event, UUID deliveryId) {
         long started = System.nanoTime();
+        URI target;
+        try {
+            // Resolve and check again at delivery time: DNS may have changed since registration.
+            target = targetPolicy.validateForDelivery(endpoint.getUrl());
+        } catch (InvalidEndpointUrlException e) {
+            // 400 is not retryable, so the delivery is dead-lettered instead of retried forever.
+            if (e.isTransientFailure()) {
+                return new WebhookResponse(null, elapsedMs(started), "Target check failed: " + e.getMessage());
+            }
+            return new WebhookResponse(BLOCKED_TARGET_STATUS, elapsedMs(started), "Blocked target: " + e.getMessage());
+        }
         try {
             String body = envelope(event);
             long timestamp = clock.instant().getEpochSecond();
-            HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint.getUrl()))
+            HttpRequest request = HttpRequest.newBuilder(target)
                     .timeout(properties.http().requestTimeout())
                     .header("Content-Type", "application/json")
                     .header("User-Agent", "HookStream/1.0")
@@ -70,6 +86,8 @@ public class WebhookHttpClient {
         root.set("data", objectMapper.readTree(event.getPayload()));
         return objectMapper.writeValueAsString(root);
     }
+
+    static final int BLOCKED_TARGET_STATUS = 400;
 
     private static long elapsedMs(long startedNanos) {
         return (System.nanoTime() - startedNanos) / 1_000_000;
